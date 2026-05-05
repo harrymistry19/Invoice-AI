@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>InvoiceAI — Instant Invoice Extraction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Clash+Display:wght@400;500;600;700&family=Cabinet+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ─── RESET ──────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;font-size:16px}
+
+/* ─── DESIGN TOKENS ──────────────────────────────────── */
+:root{
+  --void:#07080A;
+  --deep:#0D0F12;
+  --surface:#13161B;
+  --raised:#1A1E24;
+  --overlay:#21262E;
+  --border:#2A303A;
+  --border2:#363D4A;
+  --lime:#C8FF00;
+  --lime-dim:#A8D600;
+  --lime-glow:rgba(200,255,0,.15);
+  --lime-glow2:rgba(200,255,0,.06);
+  --cyan:#00D4C8;
+  --cyan-glow:rgba(0,212,200,.12);
+  --amber:#FFB800;
+  --amber-glow:rgba(255,184,0,.12);
+  --rose:#FF4D6D;
+  --rose-glow:rgba(255,77,109,.12);
+  --emerald:#00C87A;
+  --emerald-glow:rgba(0,200,122,.12);
+  --text:#E8ECF0;
+  --text2:#9BA3AE;
+  --text3:#5A6270;
+  --display:'Clash Display',sans-serif;
+  --body:'Cabinet Grotesk',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+  --radius:12px;
+  --radius-lg:18px;
+  --radius-xl:24px;
+}
+
+body{
+  background:var(--void);
+  color:var(--text);
+  font-family:var(--body);
+  font-size:15px;
+  line-height:1.6;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events:none;z-index:0;opacity:.5;
+}
+
+/* ─── ANIMATIONS ─────────────────────────────────────── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideRight{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 20px var(--lime-glow)}50%{box-shadow:0 0 40px rgba(200,255,0,.25)}}
+@keyframes barGrow{from{width:0}to{width:var(--target)}}
+@keyframes dotBlink{0%,80%,100%{opacity:0}40%{opacity:1}}
+
+.au{animation:fadeUp .5s cubic-bezier(.22,1,.36,1) both}
+.ai{animation:fadeIn .4s ease both}
+.d1{animation-delay:.06s}.d2{animation-delay:.12s}.d3{animation-delay:.18s}.d4{animation-delay:.24s}
+
+/* ─── SCROLLBAR ──────────────────────────────────────── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--deep)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* ─── TOPBAR ─────────────────────────────────────────── */
+.topbar{
+  border-bottom:1px solid var(--border);
+  background:rgba(7,8,10,.85);
+  backdrop-filter:blur(20px);
+  position:sticky;top:0;z-index:200;
+}
+.tb-wrap{
+  max-width:1200px;margin:0 auto;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 32px;height:62px;
+}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.logo-icon{
+  width:36px;height:36px;border-radius:10px;
+  background:var(--lime);
+  display:grid;place-items:center;flex-shrink:0;
+  box-shadow:0 0 20px var(--lime-glow);
+}
+.logo-icon svg{width:18px;height:18px;color:var(--void)}
+.logo-text{font-family:var(--display);font-size:18px;font-weight:700;letter-spacing:-.03em}
+.logo-text span{color:var(--lime)}
+.topbar-tags{display:flex;align-items:center;gap:8px}
+.tag{
+  font-family:var(--mono);font-size:10px;font-weight:500;
+  padding:3px 10px;border-radius:20px;
+  border:1px solid var(--border2);color:var(--text3);
+  letter-spacing:.04em;text-transform:uppercase;
+}
+.tag-lime{border-color:rgba(200,255,0,.3);color:var(--lime);background:var(--lime-glow2)}
+.tag-cyan{border-color:rgba(0,212,200,.3);color:var(--cyan);background:var(--cyan-glow)}
+
+/* ─── PAGE WRAP ──────────────────────────────────────── */
+.page{max-width:1200px;margin:0 auto;padding:56px 32px 100px;position:relative;z-index:1}
+
+/* ─── HERO ───────────────────────────────────────────── */
+.hero{text-align:center;margin-bottom:52px;position:relative}
+.hero-eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-family:var(--mono);font-size:11px;color:var(--text3);
+  letter-spacing:.1em;text-transform:uppercase;
+  border:1px solid var(--border);padding:6px 14px;border-radius:20px;
+  background:var(--surface);margin-bottom:24px;
+}
+.hero-eyebrow-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--lime);box-shadow:0 0 8px var(--lime);
+  animation:pulse 2s ease infinite;
+}
+.hero-h{
+  font-family:var(--display);
+  font-size:clamp(40px,6vw,72px);
+  font-weight:700;
+  letter-spacing:-.04em;
+  line-height:1.02;
+  margin-bottom:20px;
+}
+.hero-h .hi{color:var(--lime)}
+.hero-h .hg{
+  background:linear-gradient(135deg,var(--text) 0%,var(--text3) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.hero-sub{
+  font-size:17px;color:var(--text2);
+  max-width:500px;margin:0 auto 0;line-height:1.7;
+}
+
+/* ─── DROP ZONE ──────────────────────────────────────── */
+.drop-wrap{
+  position:relative;
+  background:var(--surface);
+  border:1.5px solid var(--border);
+  border-radius:var(--radius-xl);
+  overflow:hidden;
+  transition:border-color .25s,box-shadow .25s;
+  cursor:pointer;
+}
+.drop-wrap:hover{border-color:var(--border2)}
+.drop-wrap.over{
+  border-color:var(--lime);
+  box-shadow:0 0 0 4px var(--lime-glow),inset 0 0 60px var(--lime-glow2);
+  animation:glowPulse 1.5s ease infinite;
+}
+.drop-wrap input[type=file]{display:none}
+
+.drop-corner{position:absolute;width:20px;height:20px;border-color:var(--border2);border-style:solid}
+.dc-tl{top:16px;left:16px;border-width:1.5px 0 0 1.5px;border-radius:3px 0 0 0}
+.dc-tr{top:16px;right:16px;border-width:1.5px 1.5px 0 0;border-radius:0 3px 0 0}
+.dc-bl{bottom:16px;left:16px;border-width:0 0 1.5px 1.5px;border-radius:0 0 0 3px}
+.dc-br{bottom:16px;right:16px;border-width:0 1.5px 1.5px 0;border-radius:0 0 3px 0}
+
+.drop-inner{padding:64px 40px;text-align:center}
+.drop-icon{
+  width:80px;height:80px;
+  border-radius:22px;
+  background:linear-gradient(135deg,var(--raised),var(--overlay));
+  border:1px solid var(--border2);
+  display:grid;place-items:center;
+  margin:0 auto 24px;
+  transition:all .25s;
+}
+.drop-wrap:hover .drop-icon{border-color:var(--lime);background:linear-gradient(135deg,var(--overlay),#1f2a10)}
+.drop-icon svg{width:32px;height:32px;color:var(--text2);transition:color .25s}
+.drop-wrap:hover .drop-icon svg,.drop-wrap.over .drop-icon svg{color:var(--lime)}
+
+.drop-title{font-family:var(--display);font-size:22px;font-weight:600;letter-spacing:-.02em;margin-bottom:8px}
+.drop-sub{color:var(--text2);font-size:14px;margin-bottom:28px}
+
+.upload-btn{
+  display:inline-flex;align-items:center;gap:10px;
+  background:var(--lime);color:var(--void);
+  border:none;border-radius:10px;
+  padding:13px 28px;
+  font-family:var(--body);font-size:14px;font-weight:800;
+  cursor:pointer;transition:all .2s;
+  letter-spacing:-.01em;margin-bottom:24px;
+}
+.upload-btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(200,255,0,.3)}
+.upload-btn:active{transform:translateY(0)}
+.upload-btn svg{width:16px;height:16px}
+
+.fmt-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.fmt-chip{
+  font-family:var(--mono);font-size:11px;
+  padding:4px 10px;border-radius:6px;
+  background:var(--raised);border:1px solid var(--border);color:var(--text3);
+}
+
+/* ─── STAT STRIP ─────────────────────────────────────── */
+.stat-strip{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:12px;margin-top:16px;
+}
+.stat-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px 18px;
+  display:flex;align-items:flex-start;gap:12px;
+  transition:border-color .2s;
+}
+.stat-card:hover{border-color:var(--border2)}
+.stat-ico{
+  width:32px;height:32px;border-radius:8px;
+  display:grid;place-items:center;flex-shrink:0;
+}
+.stat-ico svg{width:15px;height:15px}
+.stat-lbl{font-size:12px;font-weight:700;margin-bottom:2px;letter-spacing:-.01em}
+.stat-txt{font-size:11px;color:var(--text3);line-height:1.4}
+
+/* ─── FILE INFO BAR ──────────────────────────────────── */
+.file-bar{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:12px 16px;
+  display:flex;align-items:center;gap:12px;
+  margin-bottom:12px;
+}
+.file-bar.hidden{display:none}
+.fb-thumb{
+  width:40px;height:40px;border-radius:9px;
+  background:linear-gradient(135deg,var(--raised),var(--overlay));
+  border:1px solid var(--border2);
+  display:grid;place-items:center;flex-shrink:0;
+}
+.fb-thumb svg{width:18px;height:18px;color:var(--lime)}
+.fb-info{flex:1;min-width:0}
+.fb-name{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-meta{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.fb-badge{
+  font-size:10px;font-family:var(--mono);font-weight:600;
+  padding:3px 10px;border-radius:20px;border:1px solid;
+  white-space:nowrap;
+}
+.badge-reading{background:rgba(255,184,0,.08);color:var(--amber);border-color:rgba(255,184,0,.25)}
+.badge-ai{background:rgba(0,212,200,.08);color:var(--cyan);border-color:rgba(0,212,200,.25)}
+.badge-done{background:var(--emerald-glow);color:var(--emerald);border-color:rgba(0,200,122,.25)}
+.badge-err{background:var(--rose-glow);color:var(--rose);border-color:rgba(255,77,109,.25)}
+
+/* ─── PROGRESS ───────────────────────────────────────── */
+.progress-wrap{margin-bottom:12px}
+.progress-wrap.hidden{display:none}
+.prog-steps{display:flex;align-items:center;margin-bottom:14px}
+.ps-item{display:flex;align-items:center;gap:8px;flex:1}
+.ps-dot{
+  width:28px;height:28px;border-radius:50%;
+  border:1.5px solid var(--border2);background:var(--raised);
+  display:grid;place-items:center;flex-shrink:0;
+  font-size:10px;font-family:var(--mono);font-weight:600;color:var(--text3);
+  transition:all .3s;
+}
+.ps-dot.active{border-color:var(--cyan);background:var(--cyan-glow);color:var(--cyan)}
+.ps-dot.done{border-color:var(--lime);background:var(--lime-glow);color:var(--lime)}
+.ps-label{font-size:11px;color:var(--text3);font-family:var(--body)}
+.ps-label.active{color:var(--text);font-weight:600}
+.ps-connector{flex:1;height:1px;background:var(--border2);margin:0 8px;transition:background .3s}
+.ps-connector.done{background:var(--lime)}
+.prog-track{height:2px;background:var(--border);border-radius:1px;overflow:hidden}
+.prog-fill{
+  height:100%;border-radius:1px;
+  background:linear-gradient(90deg,var(--cyan),var(--lime));
+  transition:width .6s cubic-bezier(.22,1,.36,1);
+}
+.prog-label{
+  font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:6px;
+  animation:pulse 2s ease infinite;
+}
+.prog-note{
+  font-size:11px;font-family:var(--mono);color:var(--text3);
+  background:var(--raised);border:1px solid var(--border);
+  border-radius:6px;padding:6px 12px;margin-top:8px;display:none;
+}
+.prog-note.show{display:block}
+
+/* ─── ERROR BOX ──────────────────────────────────────── */
+.error-wrap{display:none}
+.error-box{
+  background:rgba(255,77,109,.06);
+  border:1px solid rgba(255,77,109,.2);
+  border-radius:var(--radius-lg);
+  padding:32px;text-align:center;
+}
+.err-ico{font-size:36px;margin-bottom:12px}
+.err-title{font-family:var(--display);font-size:20px;font-weight:600;color:var(--rose);margin-bottom:8px;letter-spacing:-.02em}
+.err-msg{font-size:14px;color:rgba(255,77,109,.7);line-height:1.6;margin-bottom:20px;max-width:480px;margin-left:auto;margin-right:auto}
+
+/* ─── RESULT AREA ────────────────────────────────────── */
+#result-section{display:none}
+#result-section.visible{display:block;animation:fadeUp .5s cubic-bezier(.22,1,.36,1)}
+
+.result-topbar{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  margin-bottom:24px;gap:16px;flex-wrap:wrap;
+}
+.result-title-group .rt-label{
+  font-size:11px;font-family:var(--mono);color:var(--text3);
+  letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;
+}
+.result-title-group .rt-main{
+  font-family:var(--display);font-size:30px;font-weight:700;
+  letter-spacing:-.04em;line-height:1;margin-bottom:10px;
+}
+.result-title-group .rt-main em{color:var(--lime);font-style:normal}
+.result-chips{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.rc{
+  font-size:11px;font-family:var(--mono);font-weight:600;
+  padding:4px 11px;border-radius:20px;border:1px solid;
+}
+.rc-green{background:var(--emerald-glow);color:var(--emerald);border-color:rgba(0,200,122,.3)}
+.rc-lime{background:var(--lime-glow2);color:var(--lime);border-color:rgba(200,255,0,.3)}
+.rc-amber{background:var(--amber-glow);color:var(--amber);border-color:rgba(255,184,0,.3)}
+.rc-rose{background:var(--rose-glow);color:var(--rose);border-color:rgba(255,77,109,.3)}
+.rc-cyan{background:var(--cyan-glow);color:var(--cyan);border-color:rgba(0,212,200,.3)}
+
+.action-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:9px 18px;border-radius:9px;
+  font-size:13px;font-weight:700;font-family:var(--body);
+  cursor:pointer;border:1px solid var(--border2);
+  background:var(--raised);color:var(--text);
+  transition:all .18s;white-space:nowrap;
+  letter-spacing:-.01em;
+}
+.btn:hover{background:var(--overlay);border-color:var(--border2)}
+.btn svg{width:13px;height:13px;flex-shrink:0}
+.btn-lime{background:var(--lime);color:var(--void);border-color:var(--lime)}
+.btn-lime:hover{background:var(--lime-dim);box-shadow:0 4px 20px rgba(200,255,0,.25)}
+.btn-ghost{background:transparent;border-color:var(--border)}
+.btn-ghost:hover{background:var(--surface)}
+
+/* ─── ERP EXPORT DROPDOWN ────────────────────────────── */
+.btn-group{position:relative;display:inline-flex}
+.btn-group-menu{
+  position:absolute;top:calc(100% + 6px);right:0;
+  background:var(--overlay);border:1px solid var(--border2);
+  border-radius:10px;padding:6px;min-width:210px;
+  z-index:300;display:none;flex-direction:column;gap:2px;
+  box-shadow:0 8px 32px rgba(0,0,0,.4);
+}
+.btn-group-menu.open{display:flex}
+.btn-group-menu button{
+  background:transparent;border:none;color:var(--text2);
+  font-family:var(--body);font-size:13px;font-weight:600;
+  padding:9px 13px;border-radius:7px;cursor:pointer;
+  text-align:left;transition:all .15s;letter-spacing:-.01em;
+  display:flex;align-items:center;gap:9px;
+}
+.btn-group-menu button:hover{background:var(--raised);color:var(--text)}
+.btn-group-menu .menu-label{
+  font-size:9px;font-family:var(--mono);color:var(--text3);
+  text-transform:uppercase;letter-spacing:.1em;padding:4px 13px 2px;
+}
+
+/* ─── TABS ───────────────────────────────────────────── */
+.tab-row{
+  display:flex;gap:2px;
+  border-bottom:1px solid var(--border);margin-bottom:24px;
+}
+.tab{
+  padding:10px 20px;font-size:13px;font-weight:700;font-family:var(--body);
+  cursor:pointer;border:none;background:transparent;color:var(--text3);
+  border-bottom:2px solid transparent;margin-bottom:-1px;
+  transition:all .18s;letter-spacing:-.01em;
+}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--lime);border-bottom-color:var(--lime)}
+.tab-pane{display:none}
+.tab-pane.active{display:block;animation:fadeIn .3s ease}
+
+/* ─── SECTION CARDS ──────────────────────────────────── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.grid-1{display:grid;grid-template-columns:1fr;margin-bottom:12px}
+@media(max-width:680px){.grid-2{grid-template-columns:1fr}}
+
+.inv-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius-lg);overflow:hidden;
+}
+.inv-card-head{
+  display:flex;align-items:center;gap:10px;
+  padding:13px 18px;border-bottom:1px solid var(--border);
+  background:var(--raised);
+}
+.inv-card-ico{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex-shrink:0}
+.inv-card-ico svg{width:13px;height:13px}
+.inv-card-title{
+  font-size:10px;font-weight:700;font-family:var(--mono);
+  text-transform:uppercase;letter-spacing:.1em;color:var(--text3);
+}
+.inv-card-body{padding:18px}
+
+/* ─── FIELDS ─────────────────────────────────────────── */
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px 20px}
+.fi-label{
+  font-size:9px;font-family:var(--mono);font-weight:600;
+  color:var(--text3);text-transform:uppercase;letter-spacing:.12em;margin-bottom:4px;
+}
+.fi-value{font-size:13px;color:var(--text);line-height:1.4;word-break:break-word}
+.fi-mono{font-family:var(--mono);font-size:12px;color:var(--text)}
+.fi-null{color:var(--text3);font-style:italic;font-size:12px}
+.fi-big{
+  font-family:var(--mono);font-size:26px;font-weight:700;
+  color:var(--lime);letter-spacing:-.03em;
+}
+
+/* ─── ITEMS TABLE ────────────────────────────────────── */
+.table-scroll{overflow-x:auto;border-radius:var(--radius)}
+.items-tbl{
+  width:100%;border-collapse:collapse;font-size:12px;min-width:520px;
+}
+.items-tbl thead tr{border-bottom:1px solid var(--border2)}
+.items-tbl th{
+  text-align:left;padding:8px 12px;
+  font-size:9px;font-family:var(--mono);font-weight:600;
+  text-transform:uppercase;letter-spacing:.1em;color:var(--text3);
+}
+.items-tbl th.r,.items-tbl td.r{text-align:right}
+.items-tbl td{
+  padding:10px 12px;border-bottom:1px solid var(--border);
+  vertical-align:top;color:var(--text);font-size:13px;
+}
+.items-tbl tr:last-child td{border-bottom:none}
+.items-tbl tr:hover td{background:var(--raised)}
+.items-tbl td.amt{font-family:var(--mono);font-weight:700;color:var(--cyan)}
+.items-tbl td.nil{color:var(--text3);font-style:italic}
+.row-num{
+  width:22px;height:22px;border-radius:5px;
+  background:var(--overlay);border:1px solid var(--border);
+  display:grid;place-items:center;
+  font-size:9px;font-family:var(--mono);color:var(--text3);
+}
+
+/* ─── TOTAL BLOCK ────────────────────────────────────── */
+.total-block{
+  background:linear-gradient(135deg,var(--raised) 0%,var(--overlay) 100%);
+  border:1px solid var(--border2);border-radius:var(--radius-lg);
+  padding:22px 26px;margin-top:16px;
+  display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px;
+}
+.total-label{font-size:11px;font-family:var(--mono);color:var(--text3);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
+.total-amount{font-family:var(--mono);font-size:36px;font-weight:700;color:var(--lime);letter-spacing:-.04em;line-height:1}
+.total-words{font-size:11px;color:var(--text3);margin-top:5px;font-style:italic;max-width:340px;line-height:1.5}
+.total-currency{
+  font-family:var(--mono);font-size:13px;font-weight:600;
+  color:var(--lime);background:var(--lime-glow2);
+  border:1px solid rgba(200,255,0,.2);padding:6px 14px;border-radius:7px;
+  align-self:flex-start;
+}
+
+/* ─── WARNINGS ───────────────────────────────────────── */
+.warn-panel{
+  background:rgba(255,184,0,.04);
+  border:1px solid rgba(255,184,0,.2);
+  border-radius:var(--radius);padding:14px 18px;margin-bottom:14px;
+}
+.warn-head{
+  display:flex;align-items:center;gap:8px;
+  font-size:13px;font-weight:700;color:var(--amber);margin-bottom:10px;
+}
+.warn-head svg{width:15px;height:15px}
+.warn-item{
+  font-size:11px;font-family:var(--mono);color:rgba(255,184,0,.7);
+  margin-bottom:4px;display:flex;gap:6px;word-break:break-word;
+}
+.warn-item::before{content:'›';flex-shrink:0;color:var(--amber)}
+
+/* ─── CONFIDENCE ─────────────────────────────────────── */
+.conf-score-hero{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:32px;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius-lg);margin-bottom:16px;
+  position:relative;overflow:hidden;
+}
+.conf-score-hero::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at 50% 100%,var(--lime-glow2),transparent 70%);
+  pointer-events:none;
+}
+.conf-big-num{
+  font-family:var(--display);font-size:80px;font-weight:700;
+  letter-spacing:-.05em;line-height:1;margin-bottom:6px;
+}
+.conf-big-label{
+  font-size:11px;font-family:var(--mono);color:var(--text3);
+  letter-spacing:.1em;text-transform:uppercase;
+}
+.conf-bars{display:flex;flex-direction:column;gap:12px}
+.conf-row{display:flex;align-items:center;gap:12px}
+.conf-lbl{font-size:11px;font-family:var(--mono);color:var(--text3);width:148px;flex-shrink:0;text-transform:capitalize}
+.conf-track{flex:1;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.conf-bar{height:100%;border-radius:3px;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.conf-pct{font-size:11px;font-family:var(--mono);font-weight:700;width:32px;text-align:right}
+
+/* ─── JSON VIEWER ────────────────────────────────────── */
+.json-shell{background:var(--deep);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.json-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 18px;border-bottom:1px solid var(--border);
+  background:var(--surface);
+}
+.json-lang{font-family:var(--mono);font-size:11px;color:var(--text3)}
+.json-cpy{
+  font-family:var(--mono);font-size:11px;
+  background:var(--raised);border:1px solid var(--border2);color:var(--text2);
+  padding:4px 12px;border-radius:6px;cursor:pointer;transition:all .18s;
+}
+.json-cpy:hover{background:var(--overlay);color:var(--text)}
+.json-body{
+  font-family:var(--mono);font-size:12px;line-height:1.9;color:#ABB2BF;
+  padding:20px 22px;white-space:pre;overflow-x:auto;max-height:580px;overflow-y:auto;
+}
+.jk{color:#61AFEF}.js{color:#98C379}.jn{color:#E06C75}.jnu{color:#5C6370;font-style:italic}.jb{color:#C678DD}
+
+/* ─── FOOTER ─────────────────────────────────────────── */
+.footer{
+  border-top:1px solid var(--border);
+  padding:20px 32px;text-align:center;
+  font-size:11px;font-family:var(--mono);color:var(--text3);
+  position:relative;z-index:1;
+}
+
+/* ─── RESPONSIVE ─────────────────────────────────────── */
+@media(max-width:600px){
+  .page{padding:32px 16px 80px}
+  .tb-wrap{padding:0 16px}
+  .hero-h{font-size:36px}
+  .drop-inner{padding:40px 20px}
+  .result-topbar{flex-direction:column}
+  .action-row{width:100%}
+  .btn{flex:1;justify-content:center}
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="tb-wrap">
+    <a class="logo" href="/">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">Invoice<span>AI</span></div>
+      </div>
+    </a>
+    <div class="topbar-tags">
+      <span class="tag tag-lime" id="status-tag">● Live</span>
+      <span class="tag tag-cyan" id="model-tag">Groq · LLaMA 3.3-70B</span>
+      <span class="tag">Invoice-Only</span>
+    </div>
+  </div>
+</header>
+
+<!-- MAIN PAGE -->
+<div class="page">
+
+  <!-- HERO -->
+  <div class="hero au">
+    <div class="hero-eyebrow"><div class="hero-eyebrow-dot"></div>AI-Powered · Zero Hallucination · Any Format</div>
+    <h1 class="hero-h">
+      Turn any invoice<br/>into <span class="hi">structured data</span><br/><span class="hg">in seconds.</span>
+    </h1>
+    <p class="hero-sub">Drop a PDF or photo of any invoice — GST, IGST, international, scanned — and get clean structured JSON back instantly.</p>
+  </div>
+
+  <!-- UPLOAD ZONE -->
+  <div id="upload-section">
+    <div class="drop-wrap au d1" id="drop-zone"
+      ondragover="App.dragOver(event)"
+      ondragleave="App.dragLeave()"
+      ondrop="App.drop(event)"
+      onclick="document.getElementById('file-input').click()">
+      <input type="file" id="file-input" accept=".pdf,.jpg,.jpeg,.png,.webp" onchange="App.pick(this.files[0])"/>
+      <div class="drop-corner dc-tl"></div>
+      <div class="drop-corner dc-tr"></div>
+      <div class="drop-corner dc-bl"></div>
+      <div class="drop-corner dc-br"></div>
+      <div class="drop-inner">
+        <div class="drop-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="drop-title">Drop your invoice here</div>
+        <div class="drop-sub">Drag & drop, or click to browse your files</div>
+        <button class="upload-btn" onclick="event.stopPropagation(); document.getElementById('file-input').click()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Choose Invoice File
+        </button>
+        <div class="fmt-row">
+          <span class="fmt-chip">PDF</span>
+          <span class="fmt-chip">JPG</span>
+          <span class="fmt-chip">PNG</span>
+          <span class="fmt-chip">GST Invoice</span>
+          <span class="fmt-chip">IGST</span>
+          <span class="fmt-chip">Proforma</span>
+          <span class="fmt-chip">E-Invoice</span>
+          <span class="fmt-chip">International</span>
+          <span class="fmt-chip">Scanned</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-strip au d2">
+      <div class="stat-card">
+        <div class="stat-ico" style="background:rgba(200,255,0,.08);border:1px solid rgba(200,255,0,.15)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--lime)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <div>
+          <div class="stat-lbl">Zero Hallucination</div>
+          <div class="stat-txt">Missing fields return null — never invents data.</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ico" style="background:rgba(0,212,200,.08);border:1px solid rgba(0,212,200,.15)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <div>
+          <div class="stat-lbl">Confidence Scores</div>
+          <div class="stat-txt">Per-section accuracy for every field group.</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ico" style="background:rgba(255,184,0,.08);border:1px solid rgba(255,184,0,.15)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div>
+          <div class="stat-lbl">Any Layout</div>
+          <div class="stat-txt">GST, IGST, international, scanned — all handled.</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ico" style="background:rgba(0,200,122,.08);border:1px solid rgba(0,200,122,.15)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--emerald)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <div>
+          <div class="stat-lbl">Download JSON</div>
+          <div class="stat-txt">Export structured data for any integration.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE INFO BAR -->
+  <div class="file-bar hidden" id="file-bar">
+    <div class="fb-thumb">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    </div>
+    <div class="fb-info">
+      <div class="fb-name" id="fb-name">—</div>
+      <div class="fb-meta" id="fb-meta">—</div>
+    </div>
+    <div class="fb-badge badge-reading" id="fb-badge">Reading</div>
+  </div>
+
+  <!-- PROGRESS BAR -->
+  <div class="progress-wrap hidden" id="progress-wrap">
+    <div class="prog-steps">
+      <div class="ps-item">
+        <div class="ps-dot" id="ps1">1</div>
+        <div class="ps-label" id="pl1">Upload</div>
+      </div>
+      <div class="ps-connector" id="pc1"></div>
+      <div class="ps-item">
+        <div class="ps-dot" id="ps2">2</div>
+        <div class="ps-label" id="pl2">Processing</div>
+      </div>
+      <div class="ps-connector" id="pc2"></div>
+      <div class="ps-item">
+        <div class="ps-dot" id="ps3">3</div>
+        <div class="ps-label" id="pl3">AI Extraction</div>
+      </div>
+      <div class="ps-connector" id="pc3"></div>
+      <div class="ps-item">
+        <div class="ps-dot" id="ps4">4</div>
+        <div class="ps-label" id="pl4">Validate</div>
+      </div>
+    </div>
+    <div class="prog-track">
+      <div class="prog-fill" id="prog-fill" style="width:0%"></div>
+    </div>
+    <div class="prog-label" id="prog-label">Starting...</div>
+    <div class="prog-note" id="prog-note">⏳ Large file — AI is reading all pages, this may take 15–30 seconds...</div>
+  </div>
+
+  <!-- ERROR -->
+  <div class="error-wrap" id="error-wrap">
+    <div class="error-box">
+      <div class="err-ico">⚠</div>
+      <div class="err-title" id="err-title">Processing Failed</div>
+      <div class="err-msg" id="err-msg">An error occurred.</div>
+      <button class="btn btn-ghost" onclick="App.reset()">← Try Again</button>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result-section">
+    <div class="result-topbar">
+      <div class="result-title-group">
+        <div class="rt-label">Extraction Complete</div>
+        <div class="rt-main">Invoice <em>Decoded</em></div>
+        <div class="result-chips" id="result-chips"></div>
+      </div>
+      <div class="action-row">
+        <!-- Copy JSON -->
+        <button class="btn btn-ghost" id="copy-btn" onclick="App.copyJSON()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          Copy JSON
+        </button>
+        <!-- Download JSON -->
+        <button class="btn btn-lime" id="dl-btn" onclick="App.downloadJSON()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download JSON
+        </button>
+        <!-- Save as Form -->
+        <button class="btn btn-ghost" onclick="App.saveAsForm()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          Save as Form
+        </button>
+        <!-- Export for ERPNext dropdown -->
+        <div class="btn-group" id="erp-btn-group">
+          <button class="btn btn-ghost" onclick="App.toggleErpMenu(event)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            Export for ERPNext
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;margin-left:2px"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="btn-group-menu" id="erp-menu">
+            <div class="menu-label">Select Document Type</div>
+            <button onclick="App.exportErpNext('Purchase Invoice')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              Purchase Invoice
+            </button>
+            <button onclick="App.exportErpNext('Purchase Order')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+              Purchase Order
+            </button>
+            <button onclick="App.exportErpNext('Purchase Receipt')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Purchase Receipt
+            </button>
+          </div>
+        </div>
+        <!-- New Invoice -->
+        <button class="btn btn-ghost" onclick="App.reset()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>
+          New Invoice
+        </button>
+      </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="tab-row">
+      <button class="tab active" onclick="App.switchTab('structured', this)">Structured View</button>
+      <button class="tab" onclick="App.switchTab('json', this)">Raw JSON</button>
+      <button class="tab" onclick="App.switchTab('confidence', this)">Confidence</button>
+    </div>
+
+    <!-- STRUCTURED TAB -->
+    <div class="tab-pane active" id="tab-structured">
+      <div id="warn-area"></div>
+      <div id="struct-area"></div>
+    </div>
+
+    <!-- JSON TAB -->
+    <div class="tab-pane" id="tab-json">
+      <div class="json-shell">
+        <div class="json-topbar">
+          <span class="json-lang">invoice_data.json</span>
+          <button class="json-cpy" onclick="App.copyJSON()">Copy</button>
+        </div>
+        <div class="json-body" id="json-body"></div>
+      </div>
+    </div>
+
+    <!-- CONFIDENCE TAB -->
+    <div class="tab-pane" id="tab-confidence">
+      <div class="conf-score-hero" id="conf-hero"></div>
+      <div class="inv-card">
+        <div class="inv-card-head">
+          <div class="inv-card-ico" style="background:rgba(0,212,200,.1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <div class="inv-card-title">Field Extraction Confidence</div>
+        </div>
+        <div class="inv-card-body">
+          <div class="conf-bars" id="conf-bars"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer class="footer">
+  InvoiceAI · Invoice extraction agent · Powered by Groq (LLaMA 3.3-70B & LLaMA 4 Scout) · All data processed securely server-side
+</footer>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   RENDERER
+   ═══════════════════════════════════════════════════════════ */
+const R = {
+  esc(s){ return s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') },
+
+  field(label, val, mono, big) {
+    const nil = val==null||String(val).trim()===''||String(val).toLowerCase()==='null';
+    let vHtml;
+    if (nil)       vHtml = `<div class="fi-value fi-null">—</div>`;
+    else if (big)  vHtml = `<div class="fi-value fi-big">${this.esc(val)}</div>`;
+    else if (mono) vHtml = `<div class="fi-value fi-mono">${this.esc(val)}</div>`;
+    else           vHtml = `<div class="fi-value">${this.esc(val)}</div>`;
+    return `<div><div class="fi-label">${label}</div>${vHtml}</div>`;
+  },
+
+  card(title, accentColor, iconPath, body, delay=0) {
+    return `<div class="inv-card" style="animation:fadeIn .45s ease ${delay}s both">
+      <div class="inv-card-head">
+        <div class="inv-card-ico" style="background:${accentColor}18;border:1px solid ${accentColor}30">
+          <svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${iconPath}</svg>
+        </div>
+        <div class="inv-card-title">${title}</div>
+      </div>
+      <div class="inv-card-body">${body}</div>
+    </div>`;
+  },
+
+  itemsTable(items) {
+    if (!items?.length) return `<p style="color:var(--text3);font-style:italic;font-size:13px">No line items extracted</p>`;
+    const cols   = ['sr_no','description','hsn_sac','batch_lot','size','quantity','unit','rate','rate_incl_tax','discount','taxable_amount','tax_rate','cgst_amount','sgst_amount','igst_amount','tax_amount','total_amount'];
+    const vis    = cols.filter(c => items.some(it => it[c]!=null && it[c]!=='' && it[c]!=='null'));
+    const rights = new Set(['quantity','rate','rate_incl_tax','discount','taxable_amount','tax_rate','cgst_amount','sgst_amount','igst_amount','tax_amount','total_amount']);
+    const amtCol = new Set(['taxable_amount','cgst_amount','sgst_amount','igst_amount','tax_amount','total_amount']);
+    const labels = {sr_no:'Sr.No',description:'Description',hsn_sac:'HSN/SAC',batch_lot:'Batch/Lot',size:'Size',quantity:'Qty',unit:'Unit',rate:'Rate',rate_incl_tax:'Rate(Incl.Tax)',discount:'Discount',taxable_amount:'Taxable Amt',tax_rate:'Tax %',cgst_amount:'CGST',sgst_amount:'SGST',igst_amount:'IGST',tax_amount:'Tax Amt',total_amount:'Total'};
+    const head   = vis.map(c=>`<th class="${rights.has(c)?'r':''}">${labels[c]||c.replace(/_/g,' ')}</th>`).join('');
+    const rows   = items.map((it,i) => {
+      const cells = vis.map(c => {
+        const v = it[c], nil = v==null||v==='';
+        return `<td class="${rights.has(c)?'r':''} ${amtCol.has(c)?'amt':''} ${nil?'nil':''}">${nil?'—':this.esc(String(v))}</td>`;
+      }).join('');
+      return `<tr><td><div class="row-num">${i+1}</div></td>${cells}</tr>`;
+    }).join('');
+    return `<div class="table-scroll"><table class="items-tbl"><thead><tr><th>#</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  },
+
+  render(d, warnings) {
+    const warnHtml = warnings.length
+      ? `<div class="warn-panel">
+          <div class="warn-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            ${warnings.length} Validation Warning${warnings.length>1?'s':''}
+          </div>
+          ${warnings.map(w=>`<div class="warn-item">${this.esc(w)}</div>`).join('')}
+        </div>` : '';
+    document.getElementById('warn-area').innerHTML = warnHtml;
+
+    const grand = d.totals?.grand_total;
+
+    document.getElementById('struct-area').innerHTML = `
+      <div class="grid-2">
+        ${this.card('Company / Seller','#C8FF00',
+          '<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+          `<div class="field-grid">
+            ${this.field('Company Name', d.company_details?.name)}
+            ${this.field('GSTIN', d.company_details?.gstin, true)}
+            ${this.field('PAN', d.company_details?.pan, true)}
+            ${this.field('CIN', d.company_details?.cin, true)}
+            ${this.field('TAN', d.company_details?.tan, true)}
+            ${this.field('UDYAM No.', d.company_details?.udyam_number, true)}
+            ${this.field('State', d.company_details?.state)}
+            ${this.field('State Code', d.company_details?.state_code, true)}
+            ${this.field('Contact', d.company_details?.contact)}
+            ${this.field('Email', d.company_details?.email)}
+            ${this.field('Website', d.company_details?.website)}
+            ${this.field('Address', d.company_details?.address)}
+          </div>`, 0.04)}
+        ${this.card('Invoice Details','#00D4C8',
+          '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/>',
+          `<div class="field-grid">
+            ${this.field('Invoice Number', d.invoice_details?.invoice_number, true)}
+            ${this.field('Invoice Date', d.invoice_details?.invoice_date)}
+            ${this.field('Due Date', d.invoice_details?.due_date)}
+            ${this.field('Invoice Type', d.invoice_details?.invoice_type)}
+            ${this.field('Supply Type', d.invoice_details?.supply_type)}
+            ${this.field('Place of Supply', d.invoice_details?.place_of_supply)}
+            ${this.field('Reverse Charge', d.invoice_details?.reverse_charge)}
+            ${this.field('Payment Mode', d.invoice_details?.payment_mode)}
+            ${this.field('Ack. No.', d.invoice_details?.ack_number, true)}
+            ${this.field('Ack. Date', d.invoice_details?.ack_date)}
+            ${this.field('E-Way Bill No.', d.invoice_details?.e_way_bill_number, true)}
+            ${this.field('E-Way Bill Date', d.invoice_details?.e_way_bill_date)}
+            ${this.field('Challan No.', d.invoice_details?.challan_number, true)}
+            ${this.field('PO Number', d.invoice_details?.purchase_order_number, true)}
+            ${this.field('Sale Order No.', d.invoice_details?.sale_order_number, true)}
+            ${this.field('Payment Ref. No.', d.invoice_details?.payment_ref_number, true)}
+            ${this.field('Dispatch Doc No.', d.invoice_details?.dispatch_doc_number, true)}
+            ${this.field('IRN', d.invoice_details?.irn, true)}
+          </div>`, 0.08)}
+      </div>
+
+      <div class="grid-2">
+        ${this.card('Transportation Details','#FB923C',
+          '<rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+          `<div class="field-grid">
+            ${this.field('Transporter', d.transportation_details?.transporter_name)}
+            ${this.field('Vehicle No.', d.transportation_details?.vehicle_number, true)}
+            ${this.field('LR No.', d.transportation_details?.lr_number, true)}
+            ${this.field('LR Date', d.transportation_details?.lr_date)}
+            ${this.field('LR Weight', d.transportation_details?.lr_weight, true)}
+            ${this.field('LR Freight', d.transportation_details?.lr_freight, true)}
+            ${this.field('Destination', d.transportation_details?.destination)}
+            ${this.field('Mode', d.transportation_details?.mode_of_transport)}
+          </div>`, 0.12)}
+        ${this.card('Customer / Bill To','#FFB800',
+          '<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+          `<div class="field-grid">
+            ${this.field('Customer Name', d.customer_details?.name)}
+            ${this.field('GSTIN', d.customer_details?.gstin, true)}
+            ${this.field('PAN', d.customer_details?.pan, true)}
+            ${this.field('State', d.customer_details?.state)}
+            ${this.field('State Code', d.customer_details?.state_code, true)}
+            ${this.field('Contact', d.customer_details?.contact)}
+            ${this.field('Agent/Broker', d.customer_details?.agent)}
+            ${this.field('Billing Address', d.customer_details?.billing_address)}
+            ${this.field('Shipping Address', d.customer_details?.shipping_address)}
+          </div>`, 0.12)}
+      </div>
+
+      <div class="grid-1">
+        ${this.card(`Line Items (${d.items?.length||0})`, '#00C87A',
+          '<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
+          this.itemsTable(d.items), 0.16)}
+      </div>
+
+      <div class="grid-2">
+        ${this.card('Tax Breakdown','#A78BFA',
+          '<path d="M12 2L2 7l10 5 10-5-10-5"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>',
+          `<div class="field-grid">
+            ${this.field('CGST', d.tax_details?.cgst, true)}
+            ${this.field('CGST %', d.tax_details?.cgst_rate, true)}
+            ${this.field('SGST/UTGST', d.tax_details?.sgst, true)}
+            ${this.field('SGST %', d.tax_details?.sgst_rate, true)}
+            ${this.field('IGST', d.tax_details?.igst, true)}
+            ${this.field('IGST %', d.tax_details?.igst_rate, true)}
+            ${this.field('CESS', d.tax_details?.cess, true)}
+            ${this.field('TDS', d.tax_details?.tds, true)}
+            ${this.field('TCS', d.tax_details?.tcs, true)}
+            ${this.field('Total GST', d.tax_details?.total_gst, true)}
+            ${this.field('Other Charges', d.tax_details?.other_charges, true)}
+          </div>`, 0.20)}
+        ${this.card('Totals','#C8FF00',
+          '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+          `<div class="field-grid" style="margin-bottom:14px">
+            ${this.field('Subtotal', d.totals?.subtotal, true)}
+            ${this.field('Total Discount', d.totals?.total_discount, true)}
+            ${this.field('Total Taxable', d.totals?.total_taxable, true)}
+            ${this.field('Total Tax', d.totals?.total_tax, true)}
+            ${this.field('Freight Charges', d.totals?.freight_charges, true)}
+            ${this.field('Packing Charges', d.totals?.packing_charges, true)}
+            ${this.field('Other Charges', d.totals?.other_charges, true)}
+            ${this.field('Round Off', d.totals?.round_off, true)}
+          </div>
+          <div class="total-block">
+            <div>
+              <div class="total-label">Grand Total</div>
+              <div class="total-amount">${grand ? this.esc(String(grand)) : '—'}</div>
+              ${d.totals?.amount_in_words ? `<div class="total-words">${this.esc(d.totals.amount_in_words)}</div>` : ''}
+            </div>
+            ${d.totals?.currency ? `<div class="total-currency">${this.esc(d.totals.currency)}</div>` : ''}
+          </div>`, 0.24)}
+      </div>
+
+      <div class="grid-1">
+        ${this.card('Payment Details','#FF4D6D',
+          '<rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
+          `<div class="field-grid">
+            ${this.field('Bank Name', d.payment_details?.bank_name)}
+            ${this.field('Branch', d.payment_details?.branch)}
+            ${this.field('Account No.', d.payment_details?.account_number, true)}
+            ${this.field('IFSC Code', d.payment_details?.ifsc_code, true)}
+            ${this.field('Account Type', d.payment_details?.account_type)}
+            ${this.field('UPI ID', d.payment_details?.upi_id, true)}
+            ${this.field('Payment Terms', d.payment_details?.payment_terms)}
+            ${this.field('Payment Mode', d.payment_details?.payment_mode)}
+          </div>`, 0.32)}
+      </div>`;
+  },
+
+  renderJSON(data) {
+    const raw = JSON.stringify(data, null, 2);
+    document.getElementById('json-body').innerHTML = raw.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+      m => {
+        if (/^"/.test(m)) return /:$/.test(m)?`<span class="jk">${m}</span>`:`<span class="js">${m}</span>`;
+        if (/true|false/.test(m)) return `<span class="jb">${m}</span>`;
+        if (/null/.test(m))       return `<span class="jnu">${m}</span>`;
+        return `<span class="jn">${m}</span>`;
+      }
+    );
+  },
+
+  renderConfidence(scores, overall) {
+    const col = overall>=75?'var(--lime)':overall>=45?'var(--amber)':'var(--rose)';
+    document.getElementById('conf-hero').innerHTML =
+      `<div class="conf-big-num" style="color:${col}">${overall}%</div>
+       <div class="conf-big-label">Overall Extraction Confidence</div>`;
+
+    document.getElementById('conf-bars').innerHTML = Object.entries(scores).map(([k,v]) => {
+      const p = Math.round(v*100);
+      const c = p>=75?'var(--lime)':p>=45?'var(--amber)':'var(--rose)';
+      return `<div class="conf-row">
+        <div class="conf-lbl">${k}</div>
+        <div class="conf-track"><div class="conf-bar" style="width:${p}%;background:${c}"></div></div>
+        <div class="conf-pct" style="color:${c}">${p}%</div>
+      </div>`;
+    }).join('');
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DOWNLOAD HELPER
+   ═══════════════════════════════════════════════════════════ */
+function downloadJSON(text, filename) {
+  try {
+    const blob = new Blob([text], {type:'application/json'});
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'), {href:url, download:filename});
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    return;
+  } catch(_) {}
+  try {
+    const a = Object.assign(document.createElement('a'), {
+      href: 'data:application/json;charset=utf-8,' + encodeURIComponent(text),
+      download: filename
+    });
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    return;
+  } catch(_) {}
+  window.open('data:application/json;charset=utf-8,' + encodeURIComponent(text), '_blank');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   APP
+   ═══════════════════════════════════════════════════════════ */
+const App = {
+  _data: null,
+
+  dragOver(e)  { e.preventDefault(); document.getElementById('drop-zone').classList.add('over'); },
+  dragLeave()  { document.getElementById('drop-zone').classList.remove('over'); },
+  drop(e)      { e.preventDefault(); this.dragLeave(); if(e.dataTransfer.files[0]) this.pick(e.dataTransfer.files[0]); },
+
+  pick(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    const ok  = ['pdf','jpg','jpeg','png','webp'].includes(ext) ||
+                ['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type);
+    if (!ok) return this.showErr('Unsupported File', `"${file.name}" is not supported. Please upload PDF, JPG, or PNG.`);
+    if (file.size > 30*1024*1024) return this.showErr('File Too Large', 'Maximum file size is 30 MB.');
+    this.process(file);
+  },
+
+  setStep(n) {
+    for (let i=1; i<=4; i++) {
+      const dot = document.getElementById(`ps${i}`);
+      const lbl = document.getElementById(`pl${i}`);
+      const con = document.getElementById(`pc${i}`);
+      dot.className = i<n?'ps-dot done':i===n?'ps-dot active':'ps-dot';
+      dot.textContent = i<n?'✓':i;
+      lbl.className = i===n?'ps-label active':'ps-label';
+      if (con) con.className = i<n?'ps-connector done':'ps-connector';
+    }
+  },
+  setProgress(pct, label) {
+    document.getElementById('prog-fill').style.width = pct+'%';
+    document.getElementById('prog-label').textContent = label;
+  },
+  setBadge(cls, text) {
+    const el = document.getElementById('fb-badge');
+    el.className = 'fb-badge '+cls;
+    el.textContent = text;
+  },
+
+  async process(file) {
+    this._data = null;
+    document.getElementById('upload-section').style.display = 'none';
+    document.getElementById('result-section').className = '';
+    document.getElementById('result-section').style.display = 'none';
+    document.getElementById('error-wrap').style.display = 'none';
+    document.getElementById('file-bar').classList.remove('hidden');
+    document.getElementById('progress-wrap').classList.remove('hidden');
+    document.getElementById('prog-note').classList.remove('show');
+    document.getElementById('fb-name').textContent = file.name;
+    document.getElementById('fb-meta').textContent = `${(file.size/1024).toFixed(1)} KB`;
+    document.getElementById('status-tag').textContent = '● Processing';
+    document.getElementById('status-tag').style.color = 'var(--cyan)';
+
+    try {
+      this.setStep(1); this.setProgress(10, 'Uploading file...');
+      this.setBadge('badge-reading', 'Uploading...');
+      await this.wait(150);
+
+      this.setStep(2); this.setProgress(30, 'Sending to AI...');
+      this.setBadge('badge-ai', 'Processing...');
+
+      if (file.size > 3*1024*1024) {
+        document.getElementById('prog-note').classList.add('show');
+      }
+
+      const formData = new FormData();
+      formData.append('invoice', file);
+
+      this.setStep(3); this.setProgress(50, 'AI is extracting data...');
+      this.setBadge('badge-ai', 'AI Parsing...');
+
+      const resp = await fetch('/api/extract', { method:'POST', body: formData });
+      const json = await resp.json();
+
+      if (!resp.ok) {
+        throw new Error(json.message || `Server error (${resp.status})`);
+      }
+
+      this.setStep(4); this.setProgress(92, 'Validating results...');
+      await this.wait(300);
+      this.setProgress(100, 'Complete!');
+      this.setBadge('badge-done', '✓ Done');
+      document.getElementById('prog-note').classList.remove('show');
+      await this.wait(400);
+
+      this._data = json.data;
+      this.showResult(json);
+
+    } catch(err) {
+      console.error('Error:', err);
+      document.getElementById('prog-note').classList.remove('show');
+      this.showErr('Processing Failed', err.message || 'An unexpected error occurred. Please try again.');
+    }
+  },
+
+  showResult(json) {
+    document.getElementById('progress-wrap').classList.add('hidden');
+    const { data, warnings, confidence, overall } = json;
+
+    document.getElementById('status-tag').textContent = `● ${overall}% confident`;
+    document.getElementById('status-tag').style.color = overall>=70?'var(--lime)':overall>=45?'var(--amber)':'var(--rose)';
+
+    const inv = data.invoice_details?.invoice_number;
+    document.getElementById('result-chips').innerHTML = [
+      `<span class="rc rc-green">✓ Extracted</span>`,
+      inv ? `<span class="rc rc-cyan"># ${inv}</span>` : '',
+      `<span class="rc rc-lime">${overall}% confident</span>`,
+      warnings.length ? `<span class="rc rc-amber">${warnings.length} warning${warnings.length>1?'s':''}</span>` : '',
+    ].filter(Boolean).join('');
+
+    R.render(data, warnings);
+    R.renderJSON(data);
+    R.renderConfidence(confidence, overall);
+
+    const rs = document.getElementById('result-section');
+    rs.style.display = 'block';
+    rs.className = 'visible';
+    this.switchTab('structured', document.querySelector('.tab'));
+    window.scrollTo({top:0, behavior:'smooth'});
+  },
+
+  showErr(title, msg) {
+    document.getElementById('progress-wrap').classList.add('hidden');
+    document.getElementById('err-title').textContent = title;
+    document.getElementById('err-msg').textContent   = msg;
+    document.getElementById('error-wrap').style.display = 'block';
+    this.setBadge('badge-err', '✗ Error');
+    document.getElementById('status-tag').textContent = '● Error';
+    document.getElementById('status-tag').style.color = 'var(--rose)';
+  },
+
+  reset() {
+    this._data = null;
+    document.getElementById('upload-section').style.display = 'block';
+    document.getElementById('file-bar').classList.add('hidden');
+    document.getElementById('progress-wrap').classList.add('hidden');
+    document.getElementById('error-wrap').style.display = 'none';
+    document.getElementById('result-section').style.display = 'none';
+    document.getElementById('result-section').className = '';
+    document.getElementById('file-input').value = '';
+    document.getElementById('warn-area').innerHTML = '';
+    document.getElementById('struct-area').innerHTML = '';
+    document.getElementById('status-tag').textContent = '● Live';
+    document.getElementById('status-tag').style.color = '';
+    this.setProgress(0, '');
+    window.scrollTo({top:0, behavior:'smooth'});
+  },
+
+  switchTab(name, btn) {
+    document.querySelectorAll('.tab-pane').forEach(p => p.className = 'tab-pane');
+    document.querySelectorAll('.tab').forEach(b => b.className = 'tab');
+    document.getElementById('tab-'+name).className = 'tab-pane active';
+    btn.className = 'tab active';
+  },
+
+  copyJSON() {
+    if (!this._data) return;
+    const text = JSON.stringify(this._data, null, 2);
+    navigator.clipboard.writeText(text).then(() => {
+      const b = document.getElementById('copy-btn'), orig = b.innerHTML;
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px"><polyline points="20 6 9 17 4 12"/></svg> Copied!';
+      b.style.color = 'var(--lime)';
+      setTimeout(() => { b.innerHTML = orig; b.style.color = ''; }, 2000);
+    }).catch(() => downloadJSON(text, 'invoice.json'));
+  },
+
+  downloadJSON() {
+    if (!this._data) return;
+    const text = JSON.stringify(this._data, null, 2);
+    const inv  = (this._data.invoice_details?.invoice_number||'invoice').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,50);
+    downloadJSON(text, `invoice_${inv}.json`);
+  },
+
+  /* ── Save as HTML Form ─────────────────────────────── */
+  saveAsForm() {
+    if (!this._data) return;
+    const d = this._data;
+    const val = v => (v == null || String(v).toLowerCase() === 'null') ? '' : String(v);
+    const field = (label, value, mono = false) => `
+      <div class="ff">
+        <label>${label}</label>
+        <input type="text" value="${val(value).replace(/"/g, '&quot;')}" ${mono ? 'class="mono"' : ''}/>
+      </div>`;
+    const section = (title, color, fields) => `
+      <div class="section">
+        <div class="sec-head" style="border-left:3px solid ${color}">
+          <span class="sec-title">${title}</span>
+        </div>
+        <div class="field-grid">${fields}</div>
+      </div>`;
+    const itemRows = (items) => {
+      if (!items?.length) return '<p style="color:#888;font-style:italic">No line items</p>';
+      const cols = ['sr_no','description','hsn_sac','batch_lot','size','quantity','unit','rate','discount','taxable_amount','tax_rate','cgst_amount','sgst_amount','igst_amount','total_amount'];
+      const labels = {sr_no:'Sr.No',description:'Description',hsn_sac:'HSN/SAC',batch_lot:'Batch/Lot',size:'Size',quantity:'Qty',unit:'Unit',rate:'Rate',discount:'Discount',taxable_amount:'Taxable Amt',tax_rate:'Tax %',cgst_amount:'CGST',sgst_amount:'SGST',igst_amount:'IGST',total_amount:'Total'};
+      const visCols = cols.filter(c => items.some(it => it[c] != null && it[c] !== ''));
+      const head = visCols.map(c => `<th>${labels[c]||c}</th>`).join('');
+      const rows = items.map((it, i) =>
+        `<tr><td>${i+1}</td>${visCols.map(c => `<td><input type="text" value="${val(it[c]).replace(/"/g,'&quot;')}"/></td>`).join('')}</tr>`
+      ).join('');
+      return `<div class="tbl-wrap"><table><thead><tr><th>#</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    };
+    const inv = val(d.invoice_details?.invoice_number) || 'invoice';
+    const company = val(d.company_details?.name) || 'Invoice';
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Invoice Form — ${company}</title><style>*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',sans-serif;background:#0f1117;color:#e0e0e0;padding:32px 20px;min-height:100vh}.page{max-width:1100px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px;flex-wrap:wrap;gap:12px}.brand{font-size:22px;font-weight:700;color:#c8ff00}.brand span{color:#fff}.meta{font-size:12px;color:#555;font-family:monospace}.print-btn{background:#c8ff00;color:#000;border:none;padding:10px 22px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;transition:opacity .18s}.print-btn:hover{opacity:.85}.section{background:#13161b;border:1px solid #22272e;border-radius:12px;margin-bottom:16px;overflow:hidden}.sec-head{padding:12px 18px;background:#1a1e24;display:flex;align-items:center}.sec-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#9ba3ae}.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 16px;padding:18px}.ff label{display:block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:#5a6270;margin-bottom:5px}.ff input{width:100%;background:#0d0f12;border:1px solid #22272e;border-radius:7px;padding:8px 11px;color:#e0e0e0;font-size:13px;font-family:inherit;outline:none;transition:border-color .18s}.ff input:focus{border-color:#c8ff00}input.mono{font-family:monospace;font-size:12px}.tbl-wrap{overflow-x:auto;padding:16px 18px}table{width:100%;border-collapse:collapse;font-size:12px;min-width:600px}thead tr{border-bottom:1px solid #22272e}th{text-align:left;padding:7px 10px;font-size:9px;font-family:monospace;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#5a6270}td{padding:6px 4px}td input{width:100%;background:#0d0f12;border:1px solid #1a1e24;border-radius:5px;padding:6px 8px;color:#e0e0e0;font-size:12px;font-family:inherit;outline:none}td input:focus{border-color:#c8ff00}.footer{text-align:center;margin-top:28px;font-size:11px;color:#2a303a;font-family:monospace}@media print{body{background:#fff;color:#000;padding:0}.print-btn,.top .meta{display:none}.section{border:1px solid #ccc;background:#fff}.sec-head{background:#f5f5f5}.sec-title{color:#333}.ff input,td input{background:#fff;border:1px solid #ccc;color:#000}.ff label{color:#666}}</style></head><body><div class="page"><div class="top"><div><div class="brand"><span>Invoice</span>AI Form</div><div class="meta">Invoice #${inv} &nbsp;·&nbsp; Generated by InvoiceAI</div></div><button class="print-btn" onclick="window.print()">🖨 Print / Save PDF</button></div>${section('Company / Seller Details','#c8ff00',`${field('Company Name',d.company_details?.name)}${field('GSTIN',d.company_details?.gstin,true)}${field('PAN',d.company_details?.pan,true)}${field('CIN',d.company_details?.cin,true)}${field('TAN',d.company_details?.tan,true)}${field('UDYAM No.',d.company_details?.udyam_number,true)}${field('State',d.company_details?.state)}${field('State Code',d.company_details?.state_code,true)}${field('Contact',d.company_details?.contact)}${field('Email',d.company_details?.email)}${field('Website',d.company_details?.website)}${field('Address',d.company_details?.address)}`)}${section('Invoice Details','#00d4c8',`${field('Invoice Number',d.invoice_details?.invoice_number,true)}${field('Invoice Date',d.invoice_details?.invoice_date)}${field('Due Date',d.invoice_details?.due_date)}${field('Invoice Type',d.invoice_details?.invoice_type)}${field('Supply Type',d.invoice_details?.supply_type)}${field('Place of Supply',d.invoice_details?.place_of_supply)}${field('Reverse Charge',d.invoice_details?.reverse_charge)}${field('Payment Mode',d.invoice_details?.payment_mode)}${field('Ack. Number',d.invoice_details?.ack_number,true)}${field('Ack. Date',d.invoice_details?.ack_date)}${field('IRN',d.invoice_details?.irn,true)}${field('E-Way Bill No.',d.invoice_details?.e_way_bill_number,true)}${field('E-Way Bill Date',d.invoice_details?.e_way_bill_date)}${field('Challan No.',d.invoice_details?.challan_number,true)}${field('PO Number',d.invoice_details?.purchase_order_number,true)}${field('Sale Order No.',d.invoice_details?.sale_order_number,true)}${field('Payment Ref. No.',d.invoice_details?.payment_ref_number,true)}${field('Dispatch Doc No.',d.invoice_details?.dispatch_doc_number,true)}`)}${section('Customer / Bill To','#ffb800',`${field('Customer Name',d.customer_details?.name)}${field('GSTIN',d.customer_details?.gstin,true)}${field('PAN',d.customer_details?.pan,true)}${field('State',d.customer_details?.state)}${field('State Code',d.customer_details?.state_code,true)}${field('Contact',d.customer_details?.contact)}${field('Agent/Broker',d.customer_details?.agent)}${field('Billing Address',d.customer_details?.billing_address)}${field('Shipping Address',d.customer_details?.shipping_address)}`)}${section('Transportation Details','#fb923c',`${field('Transporter Name',d.transportation_details?.transporter_name)}${field('Vehicle No.',d.transportation_details?.vehicle_number,true)}${field('LR No.',d.transportation_details?.lr_number,true)}${field('LR Date',d.transportation_details?.lr_date)}${field('LR Weight',d.transportation_details?.lr_weight,true)}${field('LR Freight',d.transportation_details?.lr_freight,true)}${field('Destination',d.transportation_details?.destination)}${field('Mode of Transport',d.transportation_details?.mode_of_transport)}`)} <div class="section"><div class="sec-head" style="border-left:3px solid #00c87a"><span class="sec-title">Line Items (${d.items?.length||0})</span></div>${itemRows(d.items)}</div>${section('Tax Breakdown','#a78bfa',`${field('CGST',d.tax_details?.cgst,true)}${field('CGST %',d.tax_details?.cgst_rate,true)}${field('SGST / UTGST',d.tax_details?.sgst,true)}${field('SGST %',d.tax_details?.sgst_rate,true)}${field('IGST',d.tax_details?.igst,true)}${field('IGST %',d.tax_details?.igst_rate,true)}${field('CESS',d.tax_details?.cess,true)}${field('TDS',d.tax_details?.tds,true)}${field('TCS',d.tax_details?.tcs,true)}${field('Total GST',d.tax_details?.total_gst,true)}${field('Other Charges',d.tax_details?.other_charges,true)}`)}${section('Totals','#c8ff00',`${field('Subtotal',d.totals?.subtotal,true)}${field('Total Discount',d.totals?.total_discount,true)}${field('Total Taxable',d.totals?.total_taxable,true)}${field('Total Tax',d.totals?.total_tax,true)}${field('Freight Charges',d.totals?.freight_charges,true)}${field('Packing Charges',d.totals?.packing_charges,true)}${field('Other Charges',d.totals?.other_charges,true)}${field('Round Off',d.totals?.round_off,true)}${field('Grand Total',d.totals?.grand_total,true)}${field('Amount in Words',d.totals?.amount_in_words)}${field('Currency',d.totals?.currency,true)}`)}${section('Payment Details','#ff4d6d',`${field('Bank Name',d.payment_details?.bank_name)}${field('Branch',d.payment_details?.branch)}${field('Account No.',d.payment_details?.account_number,true)}${field('IFSC Code',d.payment_details?.ifsc_code,true)}${field('Account Type',d.payment_details?.account_type)}${field('UPI ID',d.payment_details?.upi_id,true)}${field('Payment Terms',d.payment_details?.payment_terms)}${field('Payment Mode',d.payment_details?.payment_mode)}`)}<div class="footer">Generated by InvoiceAI · All fields are editable</div></div></body></html>`;
+    const blob = new Blob([html], { type: 'text/html' });
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'), { href: url, download: `invoice_form_${inv}.html` });
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  },
+
+  /* ── ERPNext Export Dropdown ───────────────────────── */
+  toggleErpMenu(e) {
+    e.stopPropagation();
+    const menu = document.getElementById('erp-menu');
+    menu.classList.toggle('open');
+    const close = () => { menu.classList.remove('open'); document.removeEventListener('click', close); };
+    if (menu.classList.contains('open')) setTimeout(() => document.addEventListener('click', close), 0);
+  },
+
+  async exportErpNext(doctype) {
+    document.getElementById('erp-menu').classList.remove('open');
+    if (!this._data) return;
+    try {
+      const resp = await fetch('/api/export/erpnext', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ data: this._data, doctype })
+      });
+      const json = await resp.json();
+      if (!json.success) throw new Error(json.message || 'Export failed');
+      const inv   = (this._data.invoice_details?.invoice_number || 'invoice').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,50);
+      const label = doctype.replace(/ /g,'_');
+      downloadJSON(JSON.stringify(json.data, null, 2), `erpnext_${label}_${inv}.json`);
+    } catch(err) {
+      alert('ERPNext export failed: ' + err.message);
+    }
+  },
+
+  wait: ms => new Promise(r => setTimeout(r, ms))
+};
+</script>
+</body>
+</html>
